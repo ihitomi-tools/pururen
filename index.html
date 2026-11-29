@@ -890,10 +890,10 @@ const TitleArt = (() => {
     subCache = c;
   }
 
-  function getCatCached(kind, size) {
+  function getCatCached(kind, size, face) {
     const px = Math.round(size * dpr);
-    const key = `${kind}_${px}`;
-    if (!catCache.has(key)) catCache.set(key, getCatFn(kind, px));
+    const key = `${kind}_${px}_${face || 0}`;
+    if (!catCache.has(key)) catCache.set(key, getCatFn(kind, px, face));
     return catCache.get(key);
   }
 
@@ -905,7 +905,7 @@ const TitleArt = (() => {
       landed: settled, phase: i * 1.15,
     }));
     cats = CAT_LAYOUT.map((d, i) => ({
-      ...d, img: getCatCached(d.kind, d.size),
+      ...d, img: getCatCached(d.kind, d.size), faceImg: null, faceUntil: 0,
       delay: 0.3 + i * 0.065,
       yOff: settled ? 0 : -(d.y + d.size + 20), vy: 0, s: 0, vs: 0,
       bounces: settled ? 3 : 0, phase: i * 0.85,
@@ -991,7 +991,7 @@ const TitleArt = (() => {
       ctx.translate(c.x, c.y + c.yOff);
       ctx.rotate(c.rot);
       ctx.scale(sx, sy);
-      ctx.drawImage(c.img, -c.size / 2, -c.size, c.size, c.size);
+      ctx.drawImage(c.faceImg && t < c.faceUntil ? c.faceImg : c.img, -c.size / 2, -c.size, c.size, c.size);   // 触られたあいだは、顔が変わる
       ctx.restore();
     }
   }
@@ -1085,7 +1085,7 @@ const TitleArt = (() => {
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     },
 
-    poke(x, y) {
+    poke(x, y, forceFace) {
       if (!cv || stoppedByUser) return;
       const lx = x / scale, ly = y / scale;
       let hit = false;
@@ -1094,6 +1094,8 @@ const TitleArt = (() => {
         const dx = lx - c.x, dy = ly - (c.y - c.size * 0.5);
         if (dx * dx + dy * dy <= (c.size * 0.55) ** 2) {
           c.s = 0.28; c.vs = 1.8; c.vy = -260; c.bounces = 2;
+          const face = forceFace || (Math.random() < 0.6 ? 'happy' : 'panic');          // にっこり60％・あわて40％
+          try { c.faceImg = getCatCached(c.kind, c.size, face); c.faceUntil = (performance.now() - startTime) / 1000 + 1.1; } catch (e) {}
           hit = true;
           break;
         }
@@ -2046,7 +2048,7 @@ function titleArtSync(on, quiet) {     // タイトル画面が出たら演出�
   if (quiet && titleArtReady) { TitleArt.show(); return; }
   const go = () => {
     if (!titleArtWant) return;
-    if (!titleArtReady) { TitleArt.init($('titleArt'), (kind, px) => drawCat(kind, px, false)); titleArtReady = true; $('titleArt').addEventListener('pointerdown', e => { const r = e.currentTarget.getBoundingClientRect(); TitleArt.poke(e.clientX - r.left, e.clientY - r.top); }); }
+    if (!titleArtReady) { TitleArt.init($('titleArt'), (kind, px, face) => drawCat(kind, px, face || false)); titleArtReady = true; $('titleArt').addEventListener('pointerdown', e => { const r = e.currentTarget.getBoundingClientRect(); TitleArt.poke(e.clientX - r.left, e.clientY - r.top); }); }
     TitleArt.play();
   };
   const fl = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('800 84px "M PLUS Rounded 1c"', 'ぷるれん'), document.fonts.load('800 15px "M PLUS Rounded 1c"', 'つなげてちぎってぷるんと連鎖')]) : Promise.resolve();
@@ -3194,6 +3196,14 @@ function drawCatFace(g, kind, S, panic) {
         g.stroke();
         break;
     }
+  } else if (panic === 'happy') {
+    // ===== にっこり顔（触られて、うれしい）：弓なりの目＋ひらいた笑い口 =====
+    g.strokeStyle = ink; g.lineWidth = lw * 1.15;
+    for (const sg of [-1, 1]) {
+      g.beginPath(); g.arc(cx + sg * ex, cy + u * 0.034, u * 0.062, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+    }
+    g.fillStyle = '#e07a94'; g.lineWidth = lw * 0.75;
+    g.beginPath(); g.arc(cx, cy + u * 0.058, u * 0.05, 0, Math.PI); g.closePath(); g.fill(); g.stroke();
   } else {
     // ===== あわて顔（上品にびっくり・うるっと焦る） =====
     for (const sg of [-1, 1]) {
