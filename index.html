@@ -472,7 +472,8 @@
   /* ===== ゲーム中の夜空（止めた絵）と、背の高い画面の空きスペース ===== */
   html { background: #0b0d24; }
   html body { background: transparent; }
-  #shootStar { position: fixed; left: 0; top: 0; width: 96px; height: 2px; z-index: -1; pointer-events: none; opacity: 0; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.95)); box-shadow: 0 0 8px 2px rgba(255,255,255,.45); will-change: transform, opacity; }
+  #shootStar, #shootStarT { position: fixed; left: 0; top: 0; width: 96px; height: 2px; z-index: -1; pointer-events: none; opacity: 0; border-radius: 2px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.95)); box-shadow: 0 0 8px 2px rgba(255,255,255,.45); will-change: transform, opacity; }
+  #shootStarT { z-index: 0; }                /* タイトル用：タイトルの夜空の前、ロゴやねこの後ろ */
   #skyBg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
   .cheer { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fb, 0px); pointer-events: none; z-index: 2; }
   .cheer[hidden] { display: none; }
@@ -1588,21 +1589,24 @@ function refreshBonus() {
 
 /* ===== プレイ中の背景に、ときどき流れ星（9〜23秒おき。遊んでいるときだけ） ===== */
 const shootEl = $('shootStar');
+const shootElT = shootEl.cloneNode(false); shootElT.id = 'shootStarT'; $('skyArt').insertAdjacentElement('afterend', shootElT);   // タイトル用（タイトルの夜空の前に出す）
 let shootTimer = 0;
 function scheduleShoot() { clearTimeout(shootTimer); shootTimer = setTimeout(shootStar, 9000 + Math.random() * 14000); }
 function shootStar() {
   scheduleShoot();
-  if (reduceMotion || document.hidden || state !== 'play' || paused || tut) return;
+  const onTitle = !$('ovReady').hidden;                                      // タイトル画面でも流れる（いま、タイトルが見えているか）
+  if (reduceMotion || document.hidden || (!onTitle && (state !== 'play' || paused || tut))) return;
   const w = window.innerWidth, h = window.innerHeight, right = Math.random() < 0.5;
   const x0 = right ? w * (0.05 + Math.random() * 0.45) : w * (0.5 + Math.random() * 0.45), y0 = h * (0.03 + Math.random() * 0.32);
   const dx = (right ? 1 : -1) * w * (0.35 + Math.random() * 0.2), dy = h * (0.08 + Math.random() * 0.06), ang = Math.atan2(dy, dx);
-  shootEl.animate([
+  (onTitle ? shootElT : shootEl).animate([
     { transform: 'translate(' + x0 + 'px,' + y0 + 'px) rotate(' + ang + 'rad)', opacity: 0 },
     { opacity: 1, offset: 0.15 },
     { transform: 'translate(' + (x0 + dx) + 'px,' + (y0 + dy) + 'px) rotate(' + ang + 'rad)', opacity: 0 }
   ], { duration: 900 + Math.random() * 400, easing: 'ease-in' });
 }
 scheduleShoot();
+if (!$('ovReady').hidden) { clearTimeout(shootTimer); shootTimer = setTimeout(shootStar, 2500 + Math.random() * 3500); }   // 起動してタイトルが出ていたら、少しして、最初の流れ星
 /* ===== ラッキーねこ：ときどき光るパネルが1枚。それを含む塊を消すと、得点 ×2・時間 +3秒 ===== */
 const LUCKY_MUL = 2, LUCKY_SEC = 3, LUCKY_LIFE = 30000, LUCKY_MAX = 5, LUCKY_BOOST = 0.12;   // 倍率／時間ボーナス（秒）／光っていられる時間／同時にいられる数／HITがのびるほど出やすくなる強さ
 let luckyWait = 5000;
@@ -2058,6 +2062,7 @@ let prevOverlay = null;
 function showOverlay(w) {
   titleArtSync(w === 'ready', w === 'ready' && ['how', 'adv', 'best'].includes(prevOverlay));   // あそびかた等から戻ったときは、降らせ直さない
   prevOverlay = w;
+  if (w === 'ready') { clearTimeout(shootTimer); shootTimer = setTimeout(shootStar, 2500 + Math.random() * 3500); }   // タイトルが出て、少しして、最初の流れ星
   $('skyBg').style.visibility = ['ready', 'how', 'adv', 'best'].includes(w) ? 'hidden' : 'visible';   // タイトル中は、うしろの夜空を隠す（二重に描かない）
   $('ovAdv').hidden = w !== 'adv';
   $('ovBest').hidden = w !== 'best';
